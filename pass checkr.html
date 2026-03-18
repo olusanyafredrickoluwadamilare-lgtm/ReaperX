@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecurePass - Password Security Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #0a0a0a; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .glow { box-shadow: 0 0 20px rgba(99, 102, 241, 0.3); }
+        .gradient-text { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+        .pulse-ring::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
+            border: 2px solid #10b981;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        .strength-bar { transition: all 0.3s ease; }
+        .breach-item { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+    </style>
+</head>
+<body class="text-gray-100 min-h-screen overflow-x-hidden">
+    <!-- Navigation -->
+    <nav class="fixed w-full z-50 glass border-b border-gray-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center glow">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                    </div>
+                    <span class="text-xl font-bold tracking-tight">SecurePass</span>
+                </div>
+                <div id="navAuth" class="flex items-center space-x-4">
+                    <button onclick="showAuth('login')" class="text-gray-300 hover:text-white transition">Sign In</button>
+                    <button onclick="showAuth('signup')" class="bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-lg font-medium transition glow">Get Started</button>
+                </div>
+                <div id="navUser" class="hidden flex items-center space-x-4">
+                    <span id="userDisplay" class="text-gray-300"></span>
+                    <button onclick="logout()" class="text-red-400 hover:text-red-300 transition">Logout</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Auth Modal -->
+    <div id="authModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" onclick="closeAuth()"></div>
+        <div class="relative min-h-screen flex items-center justify-center p-4">
+            <div class="glass rounded-2xl p-8 w-full max-w-md relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 to-purple-600"></div>
+                <button onclick="closeAuth()" class="absolute top-4 right-4 text-gray-400 hover:text-white">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+                
+                <div id="loginForm">
+                    <h2 class="text-3xl font-bold mb-2">Welcome Back</h2>
+                    <p class="text-gray-400 mb-6">Secure your digital life</p>
+                    <form onsubmit="handleLogin(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1">Email</label>
+                            <input type="email" id="loginEmail" required class="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-indigo-500 transition" placeholder="you@example.com">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1">Password</label>
+                            <input type="password" id="loginPassword" required class="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-indigo-500 transition" placeholder="••••••••">
+                        </div>
+                        <button type="submit" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 rounded-lg font-semibold transition glow">Sign In</button>
+                    </form>
+                    <p class="mt-4 text-center text-gray-400">Don't have an account? <button onclick="toggleAuthMode()" class="text-indigo-400 hover:text-indigo-300">Sign up</button></p>
+                </div>
+
+                <div id="signupForm" class="hidden">
+                    <h2 class="text-3xl font-bold mb-2">Create Account</h2>
+                    <p class="text-gray-400 mb-6">Start protecting your passwords</p>
+                    <form onsubmit="handleSignup(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1">Full Name</label>
+                            <input type="text" id="signupName" required class="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-indigo-500 transition" placeholder="John Doe">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1">Email</label>
+                            <input type="email" id="signupEmail" required class="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-indigo-500 transition" placeholder="you@example.com">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1">Password</label>
+                            <input type="password" id="signupPassword" required class="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-indigo-500 transition" placeholder="••••••••">
+                            <div class="mt-2 h-1 bg-gray-700 rounded-full overflow-hidden">
+                                <div id="signupStrength" class="h-full w-0 transition-all duration-300"></div>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 rounded-lg font-semibold transition glow">Create Account</button>
+                    </form>
+                    <p class="mt-4 text-center text-gray-400">Already have an account? <button onclick="toggleAuthMode()" class="text-indigo-400 hover:text-indigo-300">Sign in</button></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hero Section -->
+    <section class="pt-32 pb-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+        <div class="absolute inset-0 bg-gradient-to-b from-indigo-900/20 to-transparent pointer-events-none"></div>
+        <div class="max-w-7xl mx-auto text-center relative z-10">
+            <div class="inline-flex items-center px-4 py-2 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-sm mb-6">
+                <span class="w-2 h-2 bg-indigo-400 rounded-full mr-2 animate-pulse"></span>
+                Protecting 10,000+ passwords daily
+            </div>
+            <h1 class="text-5xl md:text-7xl font-bold mb-6 leading-tight">
+                Your Passwords <br>
+                <span class="gradient-text">Deserve Better</span>
+            </h1>
+            <p class="text-xl text-gray-400 max-w-2xl mx-auto mb-10">
+                Analyze password strength, check breach databases, and generate unbreakable passwords. All in one secure dashboard.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                <button onclick="showAuth('signup')" class="bg-indigo-600 hover:bg-indigo-700 px-8 py-4 rounded-xl font-semibold text-lg transition glow flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    Start Free Analysis
+                </button>
+                <button onclick="document.getElementById('generator').scrollIntoView({behavior: 'smooth'})" class="glass hover:bg-white/5 px-8 py-4 rounded-xl font-semibold text-lg transition flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Password Generator
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Dashboard -->
+    <section id="dashboard" class="py-20 px-4 sm:px-6 lg:px-8 hidden">
+        <div class="max-w-7xl mx-auto">
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12">
+                <div class="glass rounded-2xl p-6 relative overflow-hidden group hover:bg-white/5 transition">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl group-hover:bg-emerald-500/20 transition"></div>
+                    <div class="relative">
+                        <p class="text-gray-400 text-sm mb-1">Security Score</p>
+                        <p id="securityScore" class="text-4xl font-bold text-emerald-400">0%</p>
+                        <div class="mt-2 h-2 bg-gray-700 rounded-full overflow-hidden">
+                            <div id="scoreBar" class="h-full bg-emerald-500 w-0 transition-all duration-1000"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6 relative overflow-hidden group hover:bg-white/5 transition">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl group-hover:bg-blue-500/20 transition"></div>
+                    <div class="relative">
+                        <p class="text-gray-400 text-sm mb-1">Passwords Checked</p>
+                        <p id="checkedCount" class="text-4xl font-bold text-blue-400">0</p>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6 relative overflow-hidden group hover:bg-white/5 transition">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-3xl group-hover:bg-red-500/20 transition"></div>
+                    <div class="relative">
+                        <p class="text-gray-400 text-sm mb-1">Breaches Found</p>
+                        <p id="breachCount" class="text-4xl font-bold text-red-400">0</p>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6 relative overflow-hidden group hover:bg-white/5 transition">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-3xl group-hover:bg-purple-500/20 transition"></div>
+                    <div class="relative">
+                        <p class="text-gray-400 text-sm mb-1">Avg Strength</p>
+                        <p id="avgStrength" class="text-4xl font-bold text-purple-400">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analysis Tool -->
+            <div class="glass rounded-2xl p-8 mb-8">
+                <h2 class="text-2xl font-bold mb-6 flex items-center gap-2">
+                    <svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Password Health Check
+                </h2>
+                <div class="space-y-6">
+                    <div class="relative">
+                        <input type="password" id="checkPassword" placeholder="Enter password to analyze..." 
+                            class="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-6 py-4 text-lg focus:outline-none focus:border-indigo-500 transition mono"
+                            oninput="analyzePassword(this.value)">
+                        <button onclick="togglePasswordVisibility()" class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        </button>
+                    </div>
+                    
+                    <div id="analysisResult" class="hidden space-y-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-400">Strength</span>
+                            <span id="strengthText" class="font-bold text-lg">-</span>
+                        </div>
+                        <div class="h-3 bg-gray-700 rounded-full overflow-hidden">
+                            <div id="strengthBar" class="h-full w-0 transition-all duration-500 strength-bar"></div>
+                        </div>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+                            <div id="lengthCheck" class="flex items-center gap-2 text-gray-500"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> 12+ chars</div>
+                            <div id="upperCheck" class="flex items-center gap-2 text-gray-500"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Uppercase</div>
+                            <div id="numberCheck" class="flex items-center gap-2 text-gray-500"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Numbers</div>
+                            <div id="specialCheck" class="flex items-center gap-2 text-gray-500"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Special chars</div>
+                        </div>
+                        <div id="breachWarning" class="hidden bg-red-500/10 border border-red-500/30 rounded-lg p-4 flex items-start gap-3">
+                            <svg class="w-6 h-6 text-red-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                            <div>
+                                <p class="font-semibold text-red-400">Breach Detected!</p>
+                                <p class="text-sm text-gray-300">This password appears in known data breaches. Change it immediately.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Password History -->
+            <div class="glass rounded-2xl p-8">
+                <h2 class="text-2xl font-bold mb-6">Recent Analysis History</h2>
+                <div id="passwordHistory" class="space-y-3">
+                    <p class="text-gray-500 text-center py-8">No passwords analyzed yet. Start by checking a password above.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Password Generator -->
+    <section id="generator" class="py-20 px-4 sm:px-6 lg:px-8 bg-gray-900/30">
+        <div class="max-w-4xl mx-auto">
+            <div class="glass rounded-2xl p-8 md:p-12">
+                <h2 class="text-3xl font-bold mb-2 text-center">Password Generator</h2>
+                <p class="text-gray-400 text-center mb-8">Create unbreakable passwords instantly</p>
+                
+                <div class="bg-gray-900/50 rounded-xl p-6 mb-6 relative group">
+                    <div id="generatedPassword" class="text-2xl md:text-3xl mono text-center break-all text-emerald-400 min-h-[3rem] flex items-center justify-center">
+                        Click generate to create
+                    </div>
+                    <button onclick="copyPassword()" class="absolute right-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition bg-gray-800 hover:bg-gray-700 p-2 rounded-lg" title="Copy">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                    </button>
+                </div>
+
+                <div class="space-y-6 mb-8">
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <label class="text-gray-300">Length: <span id="lengthValue" class="text-indigo-400 font-bold">16</span></label>
+                        </div>
+                        <input type="range" id="passwordLength" min="8" max="64" value="16" 
+                            class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                            oninput="document.getElementById('lengthValue').textContent = this.value">
+                    </div>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="includeUpper" checked class="w-5 h-5 rounded border-gray-600 text-indigo-600 focus:ring-indigo-500 bg-gray-800">
+                            <span class="text-gray-300">Uppercase</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="includeNumbers" checked class="w-5 h-5 rounded border-gray-600 text-indigo-600 focus:ring-indigo-500 bg-gray-800">
+                            <span class="text-gray-300">Numbers</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="includeSpecial" checked class="w-5 h-5 rounded border-gray-600 text-indigo-600 focus:ring-indigo-500 bg-gray-800">
+                            <span class="text-gray-300">Special</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="includeSpaces" class="w-5 h-5 rounded border-gray-600 text-indigo-600 focus:ring-indigo-500 bg-gray-800">
+                            <span class="text-gray-300">Spaces</span>
+                        </label>
+                    </div>
+                </div>
+
+                <button onclick="generatePassword()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 py-4 rounded-xl font-bold text-lg transition glow flex items-center justify-center gap-2">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    Generate Secure Password
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // User Data Management
+        let currentUser = null;
+        let users = JSON.parse(localStorage.getItem('securepass_users') || '[]');
+        let currentUserData = null;
+
+        // Common breached passwords (sample for demo)
+        const commonBreaches = ['password123', '123456', 'qwerty', 'admin', 'letmein', 'welcome', 'monkey', 'dragon'];
+
+        function showAuth(mode) {
+            document.getElementById('authModal').classList.remove('hidden');
+            if (mode === 'signup') {
+                document.getElementById('loginForm').classList.add('hidden');
+                document.getElementById('signupForm').classList.remove('hidden');
+            } else {
+                document.getElementById('loginForm').classList.remove('hidden');
+                document.getElementById('signupForm').classList.add('hidden');
+            }
+        }
+
+        function closeAuth() {
+            document.getElementById('authModal').classList.add('hidden');
+        }
+
+        function toggleAuthMode() {
+            document.getElementById('loginForm').classList.toggle('hidden');
+            document.getElementById('signupForm').classList.toggle('hidden');
+        }
+
+        function handleSignup(e) {
+            e.preventDefault();
+            const name = document.getElementById('signupName').value;
+            const email = document.getElementById('signupEmail').value;
+            const password = document.getElementById('signupPassword').value;
+
+            if (users.find(u => u.email === email)) {
+                alert('Email already registered!');
+                return;
+            }
+
+            const hashedPassword = CryptoJS.SHA256(password).toString();
+            const newUser = {
+                id: Date.now(),
+                name,
+                email,
+                password: hashedPassword,
+                createdAt: new Date().toISOString(),
+                stats: { checked: 0, breaches: 0, totalScore: 0 }
+            };
+
+            users.push(newUser);
+            localStorage.setItem('securepass_users', JSON.stringify(users));
+            
+            currentUser = newUser;
+            currentUserData = newUser;
+            updateUI();
+            closeAuth();
+            showDashboard();
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            const hashedPassword = CryptoJS.SHA256(password).toString();
+
+            const user = users.find(u => u.email === email && u.password === hashedPassword);
+            
+            if (user) {
+                currentUser = user;
+                currentUserData = user;
+                updateUI();
+                closeAuth();
+                showDashboard();
+            } else {
+                alert('Invalid credentials!');
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            currentUserData = null;
+            updateUI();
+            document.getElementById('dashboard').classList.add('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function updateUI() {
+            if (currentUser) {
+                document.getElementById('navAuth').classList.add('hidden');
+                document.getElementById('navUser').classList.remove('hidden');
+                document.getElementById('userDisplay').textContent = currentUser.name;
+            } else {
+                document.getElementById('navAuth').classList.remove('hidden');
+                document.getElementById('navUser').classList.add('hidden');
+            }
+        }
+
+        function showDashboard() {
+            document.getElementById('dashboard').classList.remove('hidden');
+            document.getElementById('dashboard').scrollIntoView({ behavior: 'smooth' });
+            updateStats();
+        }
+
+        function updateStats() {
+            if (!currentUserData) return;
+            const stats = currentUserData.stats || { checked: 0, breaches: 0, totalScore: 0 };
+            document.getElementById('checkedCount').textContent = stats.checked;
+            document.getElementById('breachCount').textContent = stats.breaches;
+            
+            const score = stats.checked > 0 ? Math.round(stats.totalScore / stats.checked) : 0;
+            document.getElementById('securityScore').textContent = score + '%';
+            document.getElementById('scoreBar').style.width = score + '%';
+        }
+
+        // Password Analysis
+        function analyzePassword(password) {
+            if (!password) {
+                document.getElementById('analysisResult').classList.add('hidden');
+                return;
+            }
+
+            document.getElementById('analysisResult').classList.remove('hidden');
+            
+            const checks = {
+                length: password.length >= 12,
+                upper: /[A-Z]/.test(password),
+                number: /[0-9]/.test(password),
+                special: /[!@#$%^&*(),.?":{}|<>]/.test(password)
+            };
+
+            // Update check indicators
+            updateCheckIndicator('lengthCheck', checks.length);
+            updateCheckIndicator('upperCheck', checks.upper);
+            updateCheckIndicator('numberCheck', checks.number);
+            updateCheckIndicator('specialCheck', checks.special);
+
+            // Calculate strength
+            let strength = 0;
+            let strengthText = 'Weak';
+            let strengthColor = 'bg-red-500';
+            
+            const passedChecks = Object.values(checks).filter(Boolean).length;
+            
+            if (password.length < 8) {
+                strength = 10;
+            } else {
+                strength = (passedChecks / 4) * 100;
+                if (password.length >= 16) strength += 20;
+                if (password.length >= 20) strength += 10;
+                strength = Math.min(strength, 100);
+            }
+
+            if (strength < 40) {
+                strengthText = 'Weak';
+                strengthColor = 'bg-red-500';
+            } else if (strength < 70) {
+                strengthText = 'Moderate';
+                strengthColor = 'bg-yellow-500';
+            } else if (strength < 90) {
+                strengthText = 'Strong';
+                strengthColor = 'bg-emerald-500';
+            } else {
+                strengthText = 'Unbreakable';
+                strengthColor = 'bg-emerald-400';
+            }
+
+            document.getElementById('strengthText').textContent = strengthText;
+            document.getElementById('strengthText').className = `font-bold text-lg ${strengthColor.replace('bg-', 'text-')}`;
+            document.getElementById('strengthBar').className = `h-full transition-all duration-500 strength-bar ${strengthColor}`;
+            document.getElementById('strengthBar').style.width = strength + '%';
+
+            // Check breaches
+            const isBreached = commonBreaches.includes(password.toLowerCase()) || password.length < 6;
+            const breachWarning = document.getElementById('breachWarning');
+            
+            if (isBreached) {
+                breachWarning.classList.remove('hidden');
+                if (currentUserData) {
+                    currentUserData.stats.breaches++;
+                    saveUserData();
+                }
+            } else {
+                breachWarning.classList.add('hidden');
+            }
+
+            // Save to history
+            if (currentUserData && password.length > 0) {
+                addToHistory(password, strength, strengthText);
+                currentUserData.stats.checked++;
+                currentUserData.stats.totalScore += strength;
+                saveUserData();
+                updateStats();
+            }
+        }
+
+        function updateCheckIndicator(id, passed) {
+            const el = document.getElementById(id);
+            if (passed) {
+                el.classList.remove('text-gray-500');
+                el.classList.add('text-emerald-400');
+                el.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> ' + el.textContent.trim();
+            } else {
+                el.classList.add('text-gray-500');
+                el.classList.remove('text-emerald-400');
+                el.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> ' + el.textContent.trim();
+            }
+        }
+
+        function addToHistory(password, strength, rating) {
+            const history = document.getElementById('passwordHistory');
+            const masked = password.charAt(0) + '*'.repeat(password.length - 2) + password.charAt(password.length - 1);
+            const colorClass = strength < 40 ? 'text-red-400' : strength < 70 ? 'text-yellow-400' : 'text-emerald-400';
+            
+            const item = document.createElement('div');
+            item.className = 'breach-item glass rounded-lg p-4 flex items-center justify-between';
+            item.innerHTML = `
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-full ${strength < 40 ? 'bg-red-500/20' : strength < 70 ? 'bg-yellow-500/20' : 'bg-emerald-500/20'} flex items-center justify-center">
+                        <span class="text-xs font-bold ${colorClass}">${Math.round(strength)}%</span>
+                    </div>
+                    <div>
+                        <p class="mono text-gray-300">${masked}</p>
+                        <p class="text-sm text-gray-500">${rating} • ${new Date().toLocaleTimeString()}</p>
+                    </div>
+                </div>
+            `;
+            
+            if (history.children[0]?.tagName === 'P') {
+                history.innerHTML = '';
+            }
+            history.insertBefore(item, history.firstChild);
+        }
+
+        function saveUserData() {
+            const index = users.findIndex(u => u.id === currentUserData.id);
+            if (index !== -1) {
+                users[index] = currentUserData;
+                localStorage.setItem('securepass_users', JSON.stringify(users));
+            }
+        }
+
+        function togglePasswordVisibility() {
+            const input = document.getElementById('checkPassword');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        // Password Generator
+        function generatePassword() {
+            const length = parseInt(document.getElementById('passwordLength').value);
+            const includeUpper = document.getElementById('includeUpper').checked;
+            const includeNumbers = document.getElementById('includeNumbers').checked;
+            const includeSpecial = document.getElementById('includeSpecial').checked;
+            const includeSpaces = document.getElementById('includeSpaces').checked;
+
+            let chars = 'abcdefghijklmnopqrstuvwxyz';
+            if (includeUpper) chars += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            if (includeNumbers) chars += '0123456789';
+            if (includeSpecial) chars += '!@#$%^&*()_+-=[]{}|;:,.<>?';
+            if (includeSpaces) chars += ' ';
+
+            let password = '';
+            const array = new Uint32Array(length);
+            window.crypto.getRandomValues(array);
+            
+            for (let i = 0; i < length; i++) {
+                password += chars[array[i] % chars.length];
+            }
+
+            document.getElementById('generatedPassword').textContent = password;
+            
+            // Animate
+            document.getElementById('generatedPassword').classList.add('scale-105');
+            setTimeout(() => {
+                document.getElementById('generatedPassword').classList.remove('scale-105');
+            }, 200);
+        }
+
+        function copyPassword() {
+            const password = document.getElementById('generatedPassword').textContent;
+            if (password && password !== 'Click generate to create') {
+                navigator.clipboard.writeText(password);
+                const btn = event.target.closest('button');
+                const original = btn.innerHTML;
+                btn.innerHTML = '<svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+                setTimeout(() => {
+                    btn.innerHTML = original;
+                }, 2000);
+            }
+        }
+
+        // Check for existing session
+        const savedUser = localStorage.getItem('securepass_current_user');
+        if (savedUser) {
+            currentUser = JSON.parse(savedUser);
+            currentUserData = users.find(u => u.id === currentUser.id);
+            updateUI();
+        }
+
+        // Signup password strength indicator
+        document.getElementById('signupPassword').addEventListener('input', function(e) {
+            const val = e.target.value;
+            let strength = 0;
+            if (val.length >= 8) strength += 25;
+            if (val.length >= 12) strength += 25;
+            if (/[A-Z]/.test(val)) strength += 25;
+            if (/[0-9]/.test(val) && /[^A-Za-z0-9]/.test(val)) strength += 25;
+            
+            const bar = document.getElementById('signupStrength');
+            bar.style.width = strength + '%';
+            bar.className = `h-full transition-all duration-300 ${strength < 50 ? 'bg-red-500' : strength < 75 ? 'bg-yellow-500' : 'bg-emerald-500'}`;
+        });
+    </script>
+</body>
+</html>
